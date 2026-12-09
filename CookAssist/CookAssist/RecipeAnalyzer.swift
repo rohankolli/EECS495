@@ -3,6 +3,37 @@ import Foundation
 /// Recipe import (pasted text or link) + personalized voice-command suggestions.
 enum RecipeAnalyzer {
 
+    // MARK: Structured cooking facts
+
+    /// Extracts editable/displayable facts without pretending the recipe parser is
+    /// a replacement for the cook's review. These facts are also safe context for
+    /// the optional local recommendation service.
+    static func events(for recipe: Recipe) -> [RecipeEvent] {
+        var events: [RecipeEvent] = []
+        let timer = try! NSRegularExpression(pattern: #"\b\d+(?:\.\d+)?\s*(?:minutes?|mins?|hours?|seconds?|secs?)\b"#, options: .caseInsensitive)
+        let temperature = try! NSRegularExpression(pattern: #"\b\d{2,3}\s*(?:°\s*)?(?:f|c|degrees?)\b"#, options: .caseInsensitive)
+        let measurement = try! NSRegularExpression(pattern: #"\b\d+(?:/\d+|\.\d+)?\s*(?:cups?|tbsp|tablespoons?|tsp|teaspoons?|oz|ounces?|g|grams?|lb|pounds?)\b"#, options: .caseInsensitive)
+        let actions = ["rinse", "add", "bring", "cover", "simmer", "season", "melt", "cook", "bake", "rest", "slice", "serve", "stir", "mix", "heat"]
+
+        func matches(_ regex: NSRegularExpression, in text: String) -> [String] {
+            let ns = text as NSString
+            return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range) }
+        }
+        for (index, step) in recipe.steps.enumerated() {
+            for value in matches(timer, in: step) { events.append(RecipeEvent(kind: "Timer", value: value, step: index + 1, source: step)) }
+            for value in matches(temperature, in: step) { events.append(RecipeEvent(kind: "Temperature", value: value, step: index + 1, source: step)) }
+            for value in matches(measurement, in: step) { events.append(RecipeEvent(kind: "Measurement", value: value, step: index + 1, source: step)) }
+            if let action = step.split(separator: " ").first.map({ $0.lowercased().trimmingCharacters(in: .punctuationCharacters) }), actions.contains(action) {
+                events.append(RecipeEvent(kind: "Action", value: action, step: index + 1, source: step))
+            }
+            events.append(RecipeEvent(kind: "Step", value: "Step \(index + 1)", step: index + 1, source: step))
+        }
+        for ingredient in recipe.ingredients {
+            for value in matches(measurement, in: ingredient) { events.append(RecipeEvent(kind: "Ingredient measurement", value: value, step: nil, source: ingredient)) }
+        }
+        return events
+    }
+
     // MARK: Import from pasted text
 
     static func parse(text: String) -> Recipe {
@@ -102,7 +133,8 @@ enum RecipeAnalyzer {
 
     // MARK: Personalized suggestions
 
-    /// Default command → easier alternatives (chosen to avoid the user's difficult sounds).
+    /// Candidate aliases are only offered after the user has identified a
+    /// difficult sound. There are no generic "shorter" shortcut suggestions.
     private static let coreCommands: [(word: String, expansion: String, alternatives: [String])] = [
         ("next", "next", ["go", "forward", "okay go", "keep going"]),
         ("back", "back", ["previous", "earlier", "go back", "last one"]),
@@ -112,18 +144,29 @@ enum RecipeAnalyzer {
     ]
 
     static func suggestions(for recipe: Recipe, profile: SpeechProfile) -> [Suggestion] {
+        guard !profile.difficultSounds.isEmpty else { return [] }
         var out: [Suggestion] = []
-        let existing = Set(profile.shortcuts.map { $0.phrase.lowercased() })
+        let existing = Set(profile.shortcuts.map { $0.phrase.lowercased() } + profile.substitutions.map { $0.heard.lowercased() })
         func add(_ phrase: String, _ expansion: String, _ reason: String) {
-            guard !existing.contains(phrase), !out.contains(where: { $0.phrase == phrase }) else { return }
+            guard !existing.contains(phrase), !out.contains(where: { $0.phrase == phrase }), profile.difficultyScore(phrase) == 0 else { return }
             out.append(Suggestion(phrase: phrase, expansion: expansion, reason: reason))
         }
-        func easiest(_ options: [String]) -> String? { options.first { !profile.isDifficult($0) } }
+        func easiest(_ options: [String], comparedWith target: String) -> String? {
+            let targetScore = profile.difficultyScore(target)
+            return options
+                .filter { !existing.contains($0.lowercased()) && profile.difficultyScore($0) < targetScore }
+                .min { left, right in
+                    let leftScore = profile.difficultyScore(left)
+                    let rightScore = profile.difficultyScore(right)
+                    return leftScore == rightScore ? left.count < right.count : leftScore < rightScore
+                }
+        }
 
-        // 1) Core commands that start with a difficult sound.
-        for c in coreCommands where profile.isDifficult(c.word) {
-            if let alt = easiest(c.alternatives) {
-                add(alt, c.expansion, "“\(c.word)” has a sound you marked as difficult")
+        // 1) Core commands whose spoken command contains a sound the user
+        // identified. The replacement must demonstrably avoid that sound.
+        for c in coreCommands where profile.difficultyScore(c.word) > 0 {
+            if let alt = easiest(c.alternatives, comparedWith: c.word) {
+                add(alt, c.expansion, "Your profile marks a sound in “\(c.word)” as difficult; this alias avoids it.")
             }
         }
 
@@ -137,17 +180,21 @@ enum RecipeAnalyzer {
             let high = m.range(at: 2).location != NSNotFound ? ns.substring(with: m.range(at: 2)) : low
             let unit = ns.substring(with: m.range(at: 3)).lowercased()
             let verb = step.split(separator: " ").first.map { $0.lowercased().trimmingCharacters(in: .punctuationCharacters) } ?? "cook"
-            let options = ["\(verb) alarm", "\(verb) clock", "alarm \(i + 1)", "bell \(i + 1)", "clock \(i + 1)"]
-            let phrase = easiest(options) ?? options[0]
+            let target = "set timer \(high) \(unit)"
+            let options = ["start alarm \(i + 1)", "begin alarm \(i + 1)", "ring \(i + 1)", "bell \(i + 1)"]
+            guard let phrase = easiest(options, comparedWith: target) else { continue }
             add(phrase, "set timer \(high) \(unit) for \(verb)",
-                "Step \(i + 1) says “\(ns.substring(with: m.range))” — one short phrase starts the timer")
+                "Your speech profile marks a sound in the timer command as difficult; this phrase avoids it while keeping the step-\(i + 1) timer action.")
         }
 
         // 3) Food-safety shortcuts for proteins in the recipe.
         let all = (recipe.ingredients + recipe.steps).joined(separator: " ").lowercased()
         for meat in ["chicken", "beef", "pork", "salmon", "fish", "turkey", "steak", "egg"] where all.contains(meat) {
-            let options = ["\(meat) safe", "\(meat) heat", "is \(meat) ready", "\(meat) check"]
-            add(easiest(options) ?? options[0], "what temperature for \(meat)", "Recipe uses \(meat) — quick doneness check")
+            let target = "what temperature for \(meat)"
+            let options = ["heat check", "doneness", "ready check", "safe heat"]
+            if let phrase = easiest(options, comparedWith: target) {
+                add(phrase, target, "Your speech profile marks a sound in “\(target)” as difficult; this phrase keeps the food-safety question but avoids it.")
+            }
         }
         return out
     }

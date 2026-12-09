@@ -6,17 +6,26 @@ struct CookAssistApp: App {
 
     var body: some Scene {
         WindowGroup {
-            TabView(selection: $state.selectedTab) {
-                SetupView()
-                    .tabItem { Label("Prep", systemImage: "slider.horizontal.3") }.tag(0)
-                RecipeImportView()
-                    .tabItem { Label("Recipe", systemImage: "book") }.tag(1)
-                KitchenView()
-                    .tabItem { Label("Kitchen", systemImage: "frying.pan") }.tag(2)
-                ProfileView()
-                    .tabItem { Label("Profile", systemImage: "person.wave.2") }.tag(3)
+            Group {
+                if state.onboardingComplete {
+                    TabView(selection: $state.selectedTab) {
+                        KitchenView()
+                            .tabItem { Label("Kitchen", systemImage: "frying.pan") }.tag(0)
+                        RecipeImportView()
+                            .tabItem { Label("Recipe", systemImage: "book") }.tag(1)
+                        ProfileView()
+                            .tabItem { Label("Profile", systemImage: "person.wave.2") }.tag(2)
+                    }
+                    .tint(CookAssistTheme.accent)
+                    .toolbarBackground(CookAssistTheme.surface, for: .tabBar)
+                    .toolbarBackground(.visible, for: .tabBar)
+                    .toolbarColorScheme(.dark, for: .tabBar)
+                } else {
+                    OnboardingView()
+                }
             }
             .environmentObject(state)
+            .preferredColorScheme(.dark)
         }
     }
 }

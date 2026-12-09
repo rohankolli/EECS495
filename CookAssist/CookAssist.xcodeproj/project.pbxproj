@@ -11,7 +11,11 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		AA0000000000000000000002 /* CookAssist */ = {isa = PBXFileSystemSynchronizedRootGroup; path = CookAssist; sourceTree = "<group>"; };
+		AA0000000000000000000002 /* CookAssist */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CookAssist;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -121,6 +125,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = CookAssist;
+				INFOPLIST_KEY_NSAppTransportSecurity = "{ NSAllowsArbitraryLoads = NO; NSAllowsLocalNetworking = YES; }";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "CookAssist connects to your optional local personalization service.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "CookAssist listens for hands-free cooking commands.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "CookAssist turns your speech into cooking commands and live captions.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -148,6 +154,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = CookAssist;
+				INFOPLIST_KEY_NSAppTransportSecurity = "{ NSAllowsArbitraryLoads = NO; NSAllowsLocalNetworking = YES; }";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "CookAssist connects to your optional local personalization service.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "CookAssist listens for hands-free cooking commands.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "CookAssist turns your speech into cooking commands and live captions.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

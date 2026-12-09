@@ -26,7 +26,9 @@ enum ParseResult {
 }
 
 /// Turns a (possibly disfluent) spoken transcript into a cooking command.
-/// Pipeline: normalize stutters/fillers → user substitutions → user shortcuts → rules → fuzzy fallback.
+/// Pipeline: normalize stutters/fillers → intentional user word substitutions
+/// → command shortcuts → rules → fuzzy fallback. Substitutions are aliases the
+/// user chose, not automatic corrections learned from recognition mistakes.
 enum CommandEngine {
 
     // MARK: Normalization (accommodates repetitions, blocks, fillers)
